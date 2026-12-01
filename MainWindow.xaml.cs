@@ -32,7 +32,7 @@ namespace LiteBrowser
   public List<string> Extensions { get; set; } = new();
   public List<string> DisabledExtensions { get; set; } = new();
  }
- public class MainWindow : Window
+ public partial class MainWindow : Window
  {
   const string SearchUrl = "https://www.google.com/search?q=";
   static readonly string DataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LiteBrowser");
