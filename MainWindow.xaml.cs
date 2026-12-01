@@ -47,6 +47,9 @@ namespace LiteBrowser
   BrowserSettings settings = new();
   bool panelDirty;
   string activePage = "main";
+  bool resizingTabs;
+  double resizeStartY;
+  double resizeStartScale;
   [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
   public MainWindow()
@@ -57,6 +60,9 @@ namespace LiteBrowser
    Loaded += OnLoaded;
    SizeChanged += (_, _) => LayoutTabs();
    StateChanged += (_, _) => RootGrid.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
+   TabResizeGrip.MouseLeftButtonDown += TabResize_Down;
+   TabResizeGrip.MouseMove += TabResize_Move;
+   TabResizeGrip.MouseLeftButtonUp += TabResize_Up;
   }
   protected override void OnSourceInitialized(EventArgs e)
   {
@@ -81,6 +87,31 @@ namespace LiteBrowser
    tabs.Add(tab); TabStrip.Children.Add(tab.Header); LayoutTabs(); Select(tab); if(url!=null)_=Navigate(tab,url); return tab;
   }
   void CloseTab(BrowserTab tab){int i=tabs.IndexOf(tab);tabs.Remove(tab);TabStrip.Children.Remove(tab.Header);if(tab.View!=null){ViewHost.Children.Remove(tab.View);tab.View.Dispose();}if(tabs.Count==0){Close();return;}if(current==tab){current=null;Select(tabs[Math.Min(i,tabs.Count-1)]);}LayoutTabs();}
+  void TabResize_Down(object sender, MouseButtonEventArgs e)
+  {
+   resizingTabs = true;
+   resizeStartY = e.GetPosition(this).Y;
+   resizeStartScale = settings.TabScale;
+   TabResizeGrip.CaptureMouse();
+   e.Handled = true;
+  }
+  void TabResize_Move(object sender, MouseEventArgs e)
+  {
+   if (!resizingTabs || e.LeftButton != MouseButtonState.Pressed) return;
+   double delta = e.GetPosition(this).Y - resizeStartY;
+   settings.TabScale = Math.Clamp(resizeStartScale + delta / 40.0, 0.5, 2.0);
+   TabsRow.Height = new GridLength(40 * settings.TabScale);
+   LayoutTabs();
+   e.Handled = true;
+  }
+  void TabResize_Up(object sender, MouseButtonEventArgs e)
+  {
+   if (!resizingTabs) return;
+   resizingTabs = false;
+   TabResizeGrip.ReleaseMouseCapture();
+   SaveSettings();
+   e.Handled = true;
+  }
   void LayoutTabs(){if(tabs.Count==0)return;double avail=Math.Max(120,ActualWidth-340);double w=Math.Clamp(avail/tabs.Count-4,60,170)*settings.TabScale;foreach(var t in tabs)t.Header.Width=w;}
   void Select(BrowserTab tab){if(current!=null&&current!=tab)HideView(current);current=tab;foreach(var t in tabs)t.Header.Background=t==tab?new SolidColorBrush(Color.FromArgb(0x40,255,255,255)):Brushes.Transparent;ShowView(tab);}
   void ShowView(BrowserTab tab){if(tab.View==null){StartPage.Visibility=Visibility.Visible;}else{StartPage.Visibility=Visibility.Collapsed;tab.View.Visibility=Visibility.Visible;var c=tab.View.CoreWebView2;if(c!=null){if(c.IsSuspended)c.Resume();c.MemoryUsageTargetLevel=CoreWebView2MemoryUsageTargetLevel.Normal;}}UpdateNav();}
@@ -130,8 +161,8 @@ namespace LiteBrowser
    TabsRow.Height=new GridLength(40*settings.TabScale);SearchBorder.Height=38*settings.SearchScale;SearchRow.Height=new GridLength(54+Math.Max(0,settings.SearchScale-1)*38);
    if(settings.Theme=="Custom"&&File.Exists(settings.Wallpaper)){try{var b=new BitmapImage(new Uri(settings.Wallpaper));RootGrid.Background=new ImageBrush(b){Stretch=Stretch.UniformToFill,Opacity=settings.Opacity/100};}catch{}}
    else RootGrid.Background=new SolidColorBrush(Color.FromArgb((byte)Math.Clamp(settings.Opacity/100*255,10,255),38,30,42));
-   if(!string.IsNullOrWhiteSpace(settings.FontFile)&&File.Exists(settings.FontFile)){try{var glyph=new GlyphTypeface(new Uri(settings.FontFile));var fam=glyph.FamilyNames.Values.FirstOrDefault();if(!string.IsNullOrWhiteSpace(fam))RootGrid.FontFamily=new FontFamily(fam);}catch{}}
-   else RootGrid.FontFamily=new FontFamily("Segoe UI");
+   if(!string.IsNullOrWhiteSpace(settings.FontFile)&&File.Exists(settings.FontFile)){try{var glyph=new GlyphTypeface(new Uri(settings.FontFile));var fam=glyph.FamilyNames.Values.FirstOrDefault();if(!string.IsNullOrWhiteSpace(fam))this.FontFamily=new FontFamily(fam);}catch{}}
+   else this.FontFamily=new FontFamily("Segoe UI");
    LayoutTabs();RenderTiles();
   }
   void Overlay_MouseDown(object s,MouseButtonEventArgs e){if(e.OriginalSource==Overlay)ClosePanel();}
